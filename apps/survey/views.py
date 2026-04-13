@@ -7,6 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from apps.account.models import SurveyTokenMap
 from apps.common.paginations import StandardPagination
 from apps.survey.models import Choice, Question, Survey
 from apps.survey.serializers import ChoiceSerializer, QuestionSerializer, SurveyDetailSerializer, SurveySerializer
@@ -14,6 +15,12 @@ from apps.survey.utils import next_order, require_draft
 
 
 class SurveyViewSet(viewsets.ModelViewSet):
+    """
+    Tenant-scoped survey CRUD. The middleware already sets the DB
+    ``search_path`` to the caller's tenant schema, so every queryset
+    automatically returns only that tenant's data.
+    """
+
     permission_classes = [IsAuthenticated]
     pagination_class = StandardPagination
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
@@ -22,7 +29,7 @@ class SurveyViewSet(viewsets.ModelViewSet):
         if getattr(self, "swagger_fake_view", False):
             return Survey.objects.none()
         qs = (
-            Survey.objects.filter(organization=self.request.user.organization)
+            Survey.objects
             .annotate(question_count=Count("questions"))
             .order_by("-created_at")
         )
@@ -37,13 +44,16 @@ class SurveyViewSet(viewsets.ModelViewSet):
         return SurveySerializer
 
     def perform_create(self, serializer):
-        serializer.save(organization=self.request.user.organization, created_by=self.request.user)
+        survey = serializer.save(created_by=self.request.user)
+        SurveyTokenMap.objects.create(
+            public_token=survey.public_token,
+            organization=self.request.user.organization,
+        )
 
     def retrieve(self, request, *args, **kwargs):
         instance = get_object_or_404(
             Survey.objects.prefetch_related("questions__choices"),
             id=kwargs["pk"],
-            organization=request.user.organization,
         )
         return Response(SurveyDetailSerializer(instance).data)
 
@@ -58,6 +68,7 @@ class SurveyViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
         require_draft(instance)
+        SurveyTokenMap.objects.filter(public_token=instance.public_token).delete()
         self.perform_destroy(instance)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -137,7 +148,7 @@ class QuestionViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def _get_survey(self) -> Survey:
-        return get_object_or_404(Survey, id=self.kwargs["survey_id"], organization=self.request.user.organization)
+        return get_object_or_404(Survey, id=self.kwargs["survey_id"])
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -182,7 +193,7 @@ class ChoiceViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def _get_question(self) -> Question:
-        survey = get_object_or_404(Survey, id=self.kwargs["survey_id"], organization=self.request.user.organization)
+        survey = get_object_or_404(Survey, id=self.kwargs["survey_id"])
         question = get_object_or_404(Question, id=self.kwargs["question_id"], survey=survey)
         question.survey = survey
         return question

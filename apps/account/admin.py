@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.utils.translation import gettext_lazy as _
-from apps.account.models import Organization, User
+from apps.account.models import Organization, SurveyTokenMap, User
 
 
 @admin.register(User)
@@ -25,8 +25,16 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "is_active", "created_at")
+    list_display = ("name", "slug", "schema_name", "is_active", "created_at")
     list_filter = ("is_active",)
-    search_fields = ("name", "slug")
+    search_fields = ("name", "slug", "schema_name")
     prepopulated_fields = {"slug": ("name",)}
-    readonly_fields = ("id", "created_at", "updated_at")
+    readonly_fields = ("id", "schema_name", "created_at", "updated_at")
+
+
+@admin.register(SurveyTokenMap)
+class SurveyTokenMapAdmin(admin.ModelAdmin):
+    list_display = ("public_token", "organization")
+    search_fields = ("public_token",)
+    autocomplete_fields = ("organization",)
+    readonly_fields = ("public_token", "organization")

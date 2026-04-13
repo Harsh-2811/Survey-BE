@@ -4,6 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
+from apps.account.models import SurveyTokenMap
 from apps.survey.models import Survey
 from apps.guest.models import SurveyResponse
 from apps.guest.serializers import GuestSurveySerializer, SubmitResponseSerializer
@@ -18,8 +19,9 @@ class GuestSubmitThrottle(AnonRateThrottle):
 class GuestSurveyViewSet(viewsets.ModelViewSet):
     """
     Guest endpoints for respondents (no auth).
-    - GET  /api/Guest/surveys/{guest_token}/         → retrieve survey
-    - POST /api/Guest/surveys/{guest_token}/submit/  → submit answers (202)
+    The ``TenantMiddleware`` resolves the tenant schema from the
+    ``SurveyTokenMap`` before the view executes, so ORM queries
+    automatically hit the correct tenant schema.
     """
 
     queryset = Survey.objects.prefetch_related("questions__choices")
@@ -94,7 +96,13 @@ class GuestSurveyViewSet(viewsets.ModelViewSet):
             status=SurveyResponse.Status.PENDING,
         )
 
-        process_survey_response.delay(str(response_obj.id))
+        token_map = SurveyTokenMap.objects.select_related("organization").get(
+            public_token=survey.public_token,
+        )
+        process_survey_response.delay(
+            str(response_obj.id),
+            token_map.organization.schema_name,
+        )
 
         return Response(
             {"detail": "Response received.", "response_id": str(response_obj.id)},

@@ -8,13 +8,17 @@ from apps.common.models import BaseModel
 
 class Organization(BaseModel):
     """
-    Every survey, question, and response belongs to one Organization.
-    Isolation is enforced by always filtering querysets with
-    ``organization=request.user.organization``.
+    Tenant model. Each organization owns a dedicated PostgreSQL schema
+    (``schema_name``). Isolation is enforced at the database level by
+    setting ``search_path`` to the tenant schema on every request.
     """
 
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True)
+    schema_name = models.CharField(
+        max_length=63, unique=True, editable=False, db_index=True,
+        help_text="PostgreSQL schema for this tenant (auto-generated).",
+    )
     is_active = models.BooleanField(default=True, db_index=True)
 
     class Meta:
@@ -24,6 +28,28 @@ class Organization(BaseModel):
 
     def __str__(self) -> str:
         return self.name
+
+
+class SurveyTokenMap(models.Model):
+    """
+    Public-schema lookup table so the guest middleware can resolve a
+    survey's ``public_token`` to the owning organization (and thus
+    the correct tenant schema) without touching tenant tables.
+    """
+
+    public_token = models.UUIDField(unique=True, db_index=True)
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="survey_token_maps",
+    )
+
+    class Meta:
+        verbose_name = _("Survey Token Map")
+        verbose_name_plural = _("Survey Token Maps")
+
+    def __str__(self) -> str:
+        return f"{self.public_token} → {self.organization}"
 
 
 class UserManager(BaseUserManager):

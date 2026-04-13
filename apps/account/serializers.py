@@ -3,12 +3,13 @@ from django.db import transaction
 from django.utils.text import slugify
 from rest_framework import serializers
 from apps.account.models import Organization, User
+from apps.common.tenant import create_tenant_schema, schema_name_for_slug
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Organization
-        fields = ["id", "name", "slug"]
+        fields = ["id", "name", "slug", "schema_name"]
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -36,8 +37,18 @@ class RegisterSerializer(serializers.Serializer):
     def create(self, validated_data: dict) -> User:
         org_name = validated_data.pop("org_name")
         password = validated_data.pop("password")
-        org = Organization.objects.create(name=org_name, slug=self._unique_slug(org_name))
-        return User.objects.create_user(password=password, organization=org, **validated_data)
+
+        slug = self._unique_slug(org_name)
+        schema = schema_name_for_slug(slug)
+
+        org = Organization.objects.create(
+            name=org_name, slug=slug, schema_name=schema,
+        )
+        create_tenant_schema(schema)
+
+        return User.objects.create_user(
+            password=password, organization=org, **validated_data,
+        )
 
 
 class LogoutSerializer(serializers.Serializer):

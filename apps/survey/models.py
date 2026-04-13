@@ -2,14 +2,15 @@ import uuid
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from apps.account.models import Organization, User
+from apps.account.models import User
 from apps.common.models import BaseModel
 
 
 class Survey(BaseModel):
     """
     Status lifecycle: draft → active → closed.
-    Belongs to exactly one Organization (tenant boundary).
+    Tenant isolation is enforced at the PostgreSQL schema level —
+    each organization's surveys live in their own schema.
     """
 
     class Status(models.TextChoices):
@@ -17,7 +18,6 @@ class Survey(BaseModel):
         ACTIVE = "active", _("Active")
         CLOSED = "closed", _("Closed")
 
-    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="surveys", db_index=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="surveys_created")
     title = models.CharField(max_length=500)
     description = models.TextField(blank=True)
@@ -32,8 +32,7 @@ class Survey(BaseModel):
         verbose_name = _("Survey")
         verbose_name_plural = _("Surveys")
         indexes = [
-            models.Index(fields=["organization", "status"]),
-            models.Index(fields=["organization", "-created_at"]),
+            models.Index(fields=["status"]),
         ]
 
     def __str__(self) -> str:

@@ -20,14 +20,14 @@ class QuestionInline(admin.StackedInline):
 
 @admin.register(Survey)
 class SurveyAdmin(admin.ModelAdmin):
-    list_display = ("id","title", "organization", "status", "created_by", "published_at", "closed_at", "created_at")
-    list_filter = ("status", "organization")
-    search_fields = ("title", "organization__name", "created_by__email")
-    autocomplete_fields = ("organization", "created_by")
+    list_display = ("id", "title", "status", "created_by", "published_at", "closed_at", "created_at")
+    list_filter = ("status",)
+    search_fields = ("title", "created_by__email")
+    autocomplete_fields = ("created_by",)
     readonly_fields = ("id", "public_token", "created_at", "updated_at")
     inlines = (QuestionInline,)
     fieldsets = (
-        (None, {"fields": ("id", "organization", "created_by", "title", "description", "status")}),
+        (None, {"fields": ("id", "created_by", "title", "description", "status")}),
         (_("Public Link"), {"fields": ("public_token",), "classes": ("collapse",)}),
         (_("Settings"), {"fields": ("allow_multiple_submissions",), "classes": ("collapse",)}),
         (_("Lifecycle"), {"fields": ("published_at", "closed_at"), "classes": ("collapse",)}),

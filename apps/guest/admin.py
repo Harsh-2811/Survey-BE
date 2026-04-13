@@ -18,7 +18,7 @@ class AnswerInline(admin.TabularInline):
 @admin.register(SurveyResponse)
 class SurveyResponseAdmin(admin.ModelAdmin):
     list_display = ("id", "survey", "status", "respondent_session", "ip_address", "submitted_at", "processed_at", "retry_count")
-    list_filter = ("status", "survey__organization")
+    list_filter = ("status",)
     search_fields = ("survey__title", "respondent_session", "ip_address")
     readonly_fields = ("id", "survey", "respondent_session", "raw_payload", "ip_address", "submitted_at", "processed_at", "retry_count", "created_at", "updated_at")
     inlines = (AnswerInline,)

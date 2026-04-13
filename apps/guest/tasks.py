@@ -3,13 +3,16 @@ from datetime import datetime, timezone
 from celery import shared_task
 from django.db import transaction
 
+from apps.common.tenant import reset_schema, set_tenant_schema
+
 logger = logging.getLogger(__name__)
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=30, acks_late=True, name="responses.process_survey_response")
-def process_survey_response(self, response_id: str) -> dict:
+def process_survey_response(self, response_id: str, schema_name: str) -> dict:
     from apps.guest.models import SurveyResponse
 
+    set_tenant_schema(schema_name)
     try:
         with transaction.atomic():
             response = (
@@ -27,7 +30,7 @@ def process_survey_response(self, response_id: str) -> dict:
             response.processed_at = datetime.now(tz=timezone.utc)
             response.save(update_fields=["status", "processed_at", "updated_at"])
 
-        logger.info("Processed SurveyResponse %s successfully.", response_id)
+        logger.info("Processed SurveyResponse %s in schema %s.", response_id, schema_name)
         return {"status": "processed", "response_id": response_id}
 
     except SurveyResponse.DoesNotExist:
@@ -46,6 +49,8 @@ def process_survey_response(self, response_id: str) -> dict:
         except SurveyResponse.DoesNotExist:
             pass
         raise self.retry(exc=exc, countdown=2 ** self.request.retries * 30)
+    finally:
+        reset_schema()
 
 
 def create_answers(response) -> None:
