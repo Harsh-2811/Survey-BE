@@ -5,7 +5,7 @@ A multi-tenant survey platform backend built with Django REST Framework. Organiz
 
 ## Features
 
-- **Multi-tenant**: surveys and data are scoped per organization
+- **True Multi-tenant**: each organization gets a dedicated PostgreSQL schema — data isolation at the database level
 - **JWT Authentication**: access/refresh tokens with refresh-token blacklisting on logout
 - **Survey Lifecycle**: draft → publish → close workflow
 - **Nested Resources**: questions and choices managed under their parent survey
@@ -658,10 +658,22 @@ CELERY_RESULT_BACKEND=redis://localhost:6379/0
 
 ### 4. Run migrations
 
+The platform uses **schema-per-tenant** multi-tenancy. Each organization gets its own PostgreSQL schema. The `migrate` command has been extended with two extra flags:
+
 ```bash
 cd backend
+
+# Public schema only (shared tables: users, orgs, token maps, Django system tables)
 python manage.py migrate
+
+# Public schema + ALL tenant schemas in one go
+python manage.py migrate --all
+
+# A single tenant schema only (skips public)
+python manage.py migrate --schema tenant_my_company
 ```
+
+When a new organization registers via the API, its tenant schema is created automatically — no manual migration step needed.
 
 ### 5. Create a superuser (optional)
 
@@ -686,18 +698,19 @@ celery -A config worker --loglevel=info
 
 ## Data Models
 
-### Account
+### Account (public schema)
 
-- **Organization** — tenant entity; users belong to one organization
+- **Organization** — tenant entity; each org owns a dedicated PostgreSQL schema (`schema_name`)
 - **User** — custom user model with email-based login, linked to an organization
+- **SurveyTokenMap** — maps a survey's `public_token` to its organization for guest access routing
 
-### Survey
+### Survey (tenant schema)
 
-- **Survey** — title, description, status (draft/active/closed), public token, org-scoped
+- **Survey** — title, description, status (draft/active/closed), public token
 - **Question** — belongs to a survey, ordered, types: `text`, `single_choice`, `multiple_choice`, `rating`
 - **Choice** — belongs to a question, ordered
 
-### Guest
+### Guest (tenant schema)
 
 - **SurveyResponse** — a single submission against a survey, tracks respondent IP, async processing status
 - **Answer** — individual answer within a response, linked to a question
